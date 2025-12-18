@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hitstar Quiz - YouTube Edition</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #ff0000, #cc0000, #000);
+      color: #fff;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app {
+      max-width: 480px;
+      width: 100%;
+      padding: 2rem 1.5rem;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin: 0 0 1rem;
+      background: linear-gradient(45deg, #fff, #ffeb3b);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    button {
+      display: block;
+      width: 100%;
+      margin: 1rem 0;
+      padding: 1rem 2rem;
+      border-radius: 50px;
+      border: none;
+      background: linear-gradient(45deg, #ff0000, #ff4444);
+      color: white;
+      font-size: 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(255,0,0,0.3);
+      transition: all 0.3s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+      box-shadow: 0 5px 15px rgba(255,0,0,0.4);
+    }
+
+    input[type="url"] {
+      width: 100%;
+      max-width: 350px;
+      padding: 1rem;
+      border-radius: 50px;
+      border: 2px solid #ff4444;
+      background: rgba(255,255,255,0.1);
+      color: white;
+      font-size: 1rem;
+      margin: 1rem 0;
+      backdrop-filter: blur(10px);
+    }
+
+    input[type="url"]::placeholder {
+      color: rgba(255,255,255,0.7);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .visual {
+      margin: 2rem 0;
+    }
+
+    .circle {
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      margin: 0 auto 1.5rem;
+      background: conic-gradient(from 0deg, #ff0000, #ffeb3b, #ff4444, #ff0000);
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.1); opacity: 0.8; }
+    }
+
+   #yt-player {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  left: -9999px;
+}
+
+    #song-cover {
+      width: 220px;
+      height: 220px;
+      object-fit: cover;
+      border-radius: 20px;
+      margin: 1rem 0;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+    }
+
+    #scan-area {
+      border: 3px dashed rgba(255,255,255,0.5);
+      border-radius: 20px;
+      padding: 2rem;
+      margin: 2rem 0;
+      background: rgba(255,255,255,0.05);
+    }
+
+    .hint {
+      font-size: 1.2rem;
+      opacity: 0.9;
+      margin: 1rem 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <h1>🎵 Hitstar Quiz</h1>
+      <p>Scanne einen YouTube QR-Code und rate den Song!</p>
+    </header>
+
+    <section id="step-start">
+      <button id="scan-btn">📱 QR-Code scannen</button>
+      
+      <div id="scan-area" class="hidden">
+        <p>Ziel auf den QR-Code richten...</p>
+        <video id="preview-video" autoplay playsinline muted></video>
+      </div>
+      
+      <p style="margin: 2rem 0 1rem 0; opacity: 0.8;">Oder YouTube-Link einfügen:</p>
+      <input id="youtube-url-input" type="url" placeholder="https://youtu.be/dQw4w9WgXcQ" />
+      <button id="start-from-url-btn">🎵 Song starten</button>
+    </section>
+
+    <section id="step-playing" class="hidden">
+      <div class="visual">
+        <div class="circle"></div>
+        <p class="hint">🔥 Die ersten 30 Sekunden laufen...</p>
+        <p>Keine Infos zum Song – einfach raten! 🎯</p>
+      </div>
+      <div id="yt-player"></div>
+      <button id="reveal-btn">📱 Nächsten QR-Code scannen</button>
+    </section>
+
+    <section id="step-reveal" class="hidden">
+      <h2>🎉 Auflösung!</h2>
+      <p id="song-title" style="font-size: 1.5rem; margin: 1rem 0;"></p>
+      <p id="song-artist" style="opacity: 0.9; font-size: 1.2rem;"></p>
+      <img id="song-cover" alt="Cover" />
+      <a id="open-youtube-link" target="_blank" rel="noopener" class="button">🎥 In YouTube öffnen</a>
+      <button id="again-btn">🔄 Neuer Song</button>
+    </section>
+
+    <canvas id="qr-canvas" class="hidden"></canvas>
+  </main>
+
+  <script src="https://unpkg.com/jsqr/dist/jsQR.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script>
+    // === GLOBALE VARIABLEN ===
+    const stepStart = document.getElementById('step-start');
+    const stepPlaying = document.getElementById('step-playing');
+    const stepReveal = document.getElementById('step-reveal');
+    const scanBtn = document.getElementById('scan-btn');
+    const startFromUrlBtn = document.getElementById('start-from-url-btn');
+    const revealBtn = document.getElementById('reveal-btn');
+    const againBtn = document.getElementById('again-btn');
+    const youtubeUrlInput = document.getElementById('youtube-url-input');
+    const scanArea = document.getElementById('scan-area');
+    const video = document.getElementById('preview-video');
+    const canvas = document.getElementById('qr-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let ytPlayer = null;
+    let currentVideoUrl = null;
+    let currentVideoId = null;
+    let scanStream = null;
+
+    // === YOUTUBE VIDEO-ID EXTRAKTOR ===
+    function extractYouTubeId(url) {
+      const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+      const match = url.match(regExp);
+      return (match && match[2].length === 11) ? match[2] : null;
+    }
+
+    // === YOUTUBE PLAYER STARTEN (30 SEKUNDEN) ===
+    function playYouTubePreview(videoId) {
+      currentVideoId = videoId;
+
+      // Player erstellen/laden
+      if (ytPlayer) {
+        ytPlayer.loadVideoById({
+          videoId: videoId,
+          startSeconds: 0,
+          endSeconds: 30,
+          suggestedQuality: 'medium'
+        });
+      } else {
+        ytPlayer = new YT.Player('yt-player', {
+          height: '250',
+          width: '100%',
+          videoId: videoId,
+          playerVars: {
+            autoplay: 1,
+            start: 0,
+            end: 30,
+            controls: 0,
+            modestbranding: 1,
+            rel: 0,
+            showinfo: 0,
+            fs: 0
+          },
+          events: {
+            onReady: function(event) {
+              event.target.playVideo();
+            },
+            onStateChange: function(event) {
+              if (event.data === YT.PlayerState.ENDED) {
+                console.log('30 Sekunden vorbei!');
+              }
+            }
+          }
+        });
+      }
+
+      stepStart.classList.add('hidden');
+      stepPlaying.classList.remove('hidden');
+      scanArea.classList.add('hidden');
+    }
+
+    // === HAUPT-FUNKTION: PREVIEW STARTEN ===
+    function startPreview(url) {
+      const videoId = extractYouTubeId(url);
+      if (!videoId) {
+        alert('❌ Kein gültiges YouTube-Video gefunden!\n\nNutze Links wie:\nhttps://youtu.be/dQw4w9WgXcQ');
+        return;
+      }
+
+      currentVideoUrl = `https://youtu.be/${videoId}`;
+      playYouTubePreview(videoId);
+    }
+
+    // === QR-SCANNER ===
+    async function startQrScan() {
+      try {
+        scanStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } }
+        });
+        
+        video.srcObject = scanStream;
+        video.setAttribute('playsinline', true);
+        video.play();
+
+        stepStart.classList.remove('hidden');
+        scanArea.classList.remove('hidden');
+        scanBtn.textContent = '📱 Stoppen';
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        const scanLoop = () => {
+          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, canvas.width, canvas.height);
+
+            if (code && code.data) {
+              stopScan();
+              startPreview(code.data);
+              return;
+            }
+          }
+          requestAnimationFrame(scanLoop);
+        };
+        scanLoop();
+      } catch (err) {
+        alert('📱 Kamera-Zugriff nicht möglich.\n\nVersuche:\n1. Seite neu laden\n2. Browser-Berechtigungen prüfen\n3. Anderen Browser nutzen');
+      }
+    }
+
+    function stopScan() {
+      if (scanStream) {
+        scanStream.getTracks().forEach(track => track.stop());
+        scanStream = null;
+      }
+      scanArea.classList.add('hidden');
+      scanBtn.textContent = '📱 QR-Code scannen';
+    }
+
+    // === EVENT LISTENER ===
+    scanBtn.addEventListener('click', () => {
+      if (scanArea.classList.contains('hidden')) {
+        startQrScan();
+      } else {
+        stopScan();
+      }
+    });
+
+    startFromUrlBtn.addEventListener('click', () => {
+      const url = youtubeUrlInput.value.trim();
+      if (url) {
+        stopScan();
+        startPreview(url);
+      }
+    });
+
+    revealBtn.addEventListener('click', () => {
+      // Dummy Song-Info (echte Titel via YouTube API möglich, aber kompliziert)
+      document.getElementById('song-title').textContent = '🎵 Geheimer Hit!';
+      document.getElementById('song-artist').textContent = '🔥 Versteckter Star';
+      document.getElementById('song-cover').src = 'https://via.placeholder.com/300/ff0000/ffffff?text=🎵';
+      document.getElementById('open-youtube-link').href = currentVideoUrl;
+
+      stepPlaying.classList.add('hidden');
+      stepReveal.classList.remove('hidden');
+    });
+
+    againBtn.addEventListener('click', () => {
+      stepReveal.classList.add('hidden');
+      stepStart.classList.remove('hidden');
+      youtubeUrlInput.value = '';
+      currentVideoUrl = null;
+      currentVideoId = null;
+      if (ytPlayer) ytPlayer.stopVideo();
+    });
+
+    // === YOUTUBE API READY ===
+    window.onYouTubeIframeAPIReady = function() {
+      console.log('✅ YouTube Player bereit!');
+    };
+
+    // === SEITE BEIM VERLASSEN CLEANUP ===
+    window.addEventListener('pagehide', () => {
+      stopScan();
+    });
+  </script>
+</body>
+</html>
